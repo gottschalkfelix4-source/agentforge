@@ -12,6 +12,7 @@ const sessions = new Set(['persisted-1']);
 let cancelled = false;
 let mode = 'default';
 let model = 'fast';
+let effort = 'default';
 
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
 const request = (method, params) =>
@@ -33,6 +34,20 @@ const configOptions = () => [
     options: [
       { value: 'fast', name: 'Fast' },
       { value: 'smart', name: 'Smart' },
+    ],
+  },
+  {
+    // Qwen Code style: reasoning effort as a `thought_level` select (the ACP adapter maps it to session.info).
+    id: 'reasoning_effort',
+    name: 'Reasoning effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: effort,
+    options: [
+      { value: 'none', name: 'Thinking off' },
+      { value: 'default', name: 'Default' },
+      { value: 'low', name: 'Low' },
+      { value: 'high', name: 'High' },
     ],
   },
 ];
@@ -233,6 +248,7 @@ async function handle(msg) {
       return {};
     case 'session/set_config_option':
       if (params.configId === 'model') model = params.value;
+      if (params.configId === 'reasoning_effort') effort = params.value;
       return { configOptions: configOptions() };
     default:
       throw Object.assign(new Error(`method not found: ${method}`), { code: -32601 });

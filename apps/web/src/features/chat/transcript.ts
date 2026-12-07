@@ -152,6 +152,9 @@ export interface SessionInfo {
   modes: { id: string; name: string; description?: string }[];
   currentMode: string | null;
   commands: { name: string; description?: string }[];
+  /** Reasoning effort levels the agent offers for the current model (empty = none). */
+  reasoningEfforts: { id: string; name?: string; description?: string }[];
+  currentReasoningEffort: string | null;
 }
 
 export interface TranscriptState {
@@ -502,6 +505,8 @@ function applyEvent(d: Draft, ev: AgentEvent, ts?: number) {
         modes: ev.modes ?? prev?.modes ?? [],
         currentMode: ev.currentMode !== undefined ? ev.currentMode : (prev?.currentMode ?? null),
         commands: ev.commands ?? prev?.commands ?? [],
+        reasoningEfforts: ev.reasoningEfforts ?? prev?.reasoningEfforts ?? [],
+        currentReasoningEffort: ev.currentReasoningEffort !== undefined ? ev.currentReasoningEffort : (prev?.currentReasoningEffort ?? null),
       };
       return;
     }

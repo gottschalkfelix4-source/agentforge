@@ -14,6 +14,8 @@ export interface LaunchContext {
   chatgpt?: { accessToken: string; accountId: string; expiresAt: number } | null;
   /** Provider model chosen for this launch (chat model picker); overrides profile/provider defaults. */
   modelOverride?: string | null;
+  /** Reasoning effort chosen for this launch (chat reasoning picker); baked into the launch for agents without a runtime hook. */
+  reasoningEffort?: string | null;
   /** Context window of that model as reported by the provider (resolveContextWindow). */
   contextWindow?: number | null;
 }
@@ -50,7 +52,7 @@ function resolve(m: AgentManifest, ctx: LaunchContext): Resolved {
   }
   const model = launchModel(ctx);
   const chatgpt = ctx.chatgpt ? { accessToken: ctx.chatgpt.accessToken, accountId: ctx.chatgpt.accountId, expiresAt: ctx.chatgpt.expiresAt } : null;
-  const render = renderProvider(m.id, { provider: p, apiKey: ctx.apiKey ?? '', model, chatgpt, contextWindow: ctx.contextWindow ?? null });
+  const render = renderProvider(m.id, { provider: p, apiKey: ctx.apiKey ?? '', model, chatgpt, contextWindow: ctx.contextWindow ?? null, reasoningEffort: ctx.reasoningEffort ?? null });
   const effective = render.model !== undefined ? render.model : model;
   return { render, model: effective, structuredModel: render.structuredModel !== undefined ? render.structuredModel : effective };
 }

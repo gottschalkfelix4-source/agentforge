@@ -60,7 +60,10 @@ export const renderClaude: ProviderRenderer = ({ provider: p, apiKey, model, con
 const codexWindowArgs = (w: number | null | undefined): string[] =>
   w ? ['-c', `model_context_window=${w}`, '-c', `model_auto_compact_token_limit=${Math.floor(w * 0.9)}`] : [];
 
-export const renderCodex: ProviderRenderer = ({ provider: p, apiKey, chatgpt, contextWindow }) => {
+/** The Codex app-server has no effort field — the effort rides as a config override; the CLI clamps to what the model accepts. */
+const codexEffortArgs = (e: string | null | undefined): string[] => (e ? ['-c', `model_reasoning_effort=${JSON.stringify(e)}`] : []);
+
+export const renderCodex: ProviderRenderer = ({ provider: p, apiKey, chatgpt, contextWindow, reasoningEffort }) => {
   const r = empty();
   if (p.kind === 'openai_chatgpt') {
     // ChatGPT subscription: Codex asks Agentforge for the current access token (`auth.command`, re-run every
@@ -74,6 +77,7 @@ export const renderCodex: ProviderRenderer = ({ provider: p, apiKey, chatgpt, co
       '-c', `model_providers.vibe.auth.command=${JSON.stringify(CHATGPT_TOKEN_HELPER)}`,
       '-c', `model_providers.vibe.auth.args=[${JSON.stringify(p.id)}]`,
       '-c', `model_providers.vibe.env_http_headers={"ChatGPT-Account-ID"="VIBE_CHATGPT_ACCOUNT_ID"}`,
+      ...codexEffortArgs(reasoningEffort),
     ];
     r.args = args;
     r.structuredArgs = [...args];
@@ -81,6 +85,8 @@ export const renderCodex: ProviderRenderer = ({ provider: p, apiKey, chatgpt, co
   }
   if (p.kind === 'openai' && !p.baseUrl) {
     r.env.OPENAI_API_KEY = apiKey;
+    r.args = [...codexEffortArgs(reasoningEffort)];
+    r.structuredArgs = [...r.args];
     return r;
   }
   // Custom provider via config overrides; the user's config.toml stays untouched. Codex ≥ 0.1xx only speaks
@@ -93,6 +99,7 @@ export const renderCodex: ProviderRenderer = ({ provider: p, apiKey, chatgpt, co
     '-c', `model_providers.vibe.env_key="VIBE_PROVIDER_KEY"`,
     '-c', `model_providers.vibe.wire_api="responses"`,
     ...codexWindowArgs(contextWindow),
+    ...codexEffortArgs(reasoningEffort),
   ];
   r.args = args;
   r.structuredArgs = [...args];

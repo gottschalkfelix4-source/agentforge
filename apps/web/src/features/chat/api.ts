@@ -35,6 +35,7 @@ export const chatApi = {
   approvalPolicy: (sid: string, policy: ApprovalPolicy) =>
     request<AgentSession>(`${s(sid)}/approval-policy`, { method: 'POST', body: { policy } }),
   model: (sid: string, model: string) => request<Ok>(`${s(sid)}/model`, { method: 'POST', body: { model } }),
+  reasoningEffort: (sid: string, effort: string) => request<Ok>(`${s(sid)}/reasoning-effort`, { method: 'POST', body: { effort } }),
   stop: (sid: string) => request<Ok>(`${s(sid)}/stop`, { method: 'POST' }),
   resume: (sid: string) => request<Ok>(`${s(sid)}/resume`, { method: 'POST' }),
 };
@@ -128,6 +129,7 @@ export function useSessionActions(sid: string) {
       mode: (mode: string) => chatApi.mode(sid, mode),
       approvalPolicy: (policy: ApprovalPolicy) => chatApi.approvalPolicy(sid, policy),
       model: (model: string) => chatApi.model(sid, model),
+      reasoningEffort: (effort: string) => chatApi.reasoningEffort(sid, effort),
       stop: () => chatApi.stop(sid),
       resume: () => chatApi.resume(sid),
     }),

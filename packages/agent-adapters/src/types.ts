@@ -9,6 +9,8 @@ export interface AgentStartOptions {
   env: Record<string, string>;
   model?: string | null;
   mode?: string | null;
+  /** Reasoning effort to apply after the handshake when the agent offers it (session.info `reasoningEfforts`). */
+  reasoningEffort?: string | null;
   mcpServers?: McpServerSpec[];
   /** Resume this agent-side session/thread instead of creating a new one. */
   resumeExternalId?: string | null;
@@ -52,6 +54,8 @@ export interface AgentSessionHandle {
   respondQuestion?(requestId: string, action: 'accept' | 'decline' | 'cancel', answers?: import('@vibe/shared').QuestionAnswers): void;
   setMode?(mode: string): Promise<void>;
   setModel?(model: string): Promise<void>;
+  /** Sets the reasoning effort (ACP config option `reasoning_effort`). Only agents that offer it implement it. */
+  setReasoningEffort?(effort: string): Promise<void>;
   /** Kills the process. */
   dispose(): Promise<void>;
   onEvent(cb: AgentEventListener): () => void;

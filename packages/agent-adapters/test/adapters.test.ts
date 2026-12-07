@@ -300,6 +300,23 @@ describe('AcpAdapter', () => {
     expect(events.filter((e) => e.type === 'error')).toEqual([]);
   });
 
+  it('maps the reasoning effort config option and sets it at runtime', async () => {
+    const { h, events, waitFor } = start('acp');
+    await h.ready;
+    const info = await waitFor('session.info', (e) => !!e.reasoningEfforts);
+    expect(info.reasoningEfforts!.map((o) => o.id)).toEqual(['none', 'default', 'low', 'high']);
+    expect(info.currentReasoningEffort).toBe('default');
+    await h.setReasoningEffort!('high');
+    await waitFor('session.info', (e) => e.currentReasoningEffort === 'high');
+    expect(events.filter((e) => e.type === 'error')).toEqual([]);
+  });
+
+  it('applies a stored reasoning effort during the handshake', async () => {
+    const { h, waitFor } = start('acp', { reasoningEffort: 'low' });
+    await h.ready;
+    await waitFor('session.info', (e) => e.currentReasoningEffort === 'low');
+  });
+
   it('resumes via session/load and suppresses the history replay', async () => {
     const { h, events } = start('acp', { resumeExternalId: 'persisted-1' });
     await h.ready;

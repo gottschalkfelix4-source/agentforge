@@ -288,6 +288,7 @@ export class AgentHost {
         env: agentEnv(p.env, ids?.home),
         model: p.model ?? null,
         mode: p.mode ?? null,
+        reasoningEffort: p.reasoningEffort ?? null,
         mcpServers: Array.isArray(p.mcpServers) ? p.mcpServers : [],
         resumeExternalId: p.resumeExternalId ?? null,
         clientName: 'agentforge',
@@ -410,6 +411,14 @@ export class AgentHost {
     if (!s.handle.setModel) throw new WsdError('ENOTSUP', 'Der Agent unterstützt keine Modellwahl');
     await s.handle.ready;
     await s.handle.setModel(str(p.value, 'value'));
+    return { ok: true };
+  }
+
+  async setReasoningEffort(p: { sessionId: string; value: string }): Promise<{ ok: true }> {
+    const s = this.requireRunning(p.sessionId);
+    if (!s.handle.setReasoningEffort) throw new WsdError('ENOTSUP', 'Der Agent unterstützt keine Reasoning-Stärke');
+    await s.handle.ready;
+    await s.handle.setReasoningEffort(str(p.value, 'value'));
     return { ok: true };
   }
 

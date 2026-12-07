@@ -83,6 +83,27 @@ describe('codex', () => {
   it('plain OpenAI only sets OPENAI_API_KEY', () => {
     expect(render('codex', 'openai')).toMatchObject({ env: { OPENAI_API_KEY: KEY }, args: [] });
   });
+  it('reasoning effort rides as a -c model_reasoning_effort override in every branch', () => {
+    // plain OpenAI (no baseUrl)
+    const plain = renderProvider('codex', { provider: provider('openai'), apiKey: KEY, model: 'gpt-5.2', reasoningEffort: 'high' });
+    expect(plain.args).toEqual(['-c', 'model_reasoning_effort="high"']);
+    expect(plain.structuredArgs).toEqual(plain.args);
+    // custom provider: alongside the other overrides
+    const custom = renderProvider('codex', { provider: provider('openai_compat', { baseUrl: 'http://x/v1' }), apiKey: KEY, model: 'm1', reasoningEffort: 'minimal' });
+    expect(custom.structuredArgs).toContain('model_reasoning_effort="minimal"');
+    expect(custom.structuredArgs).toEqual(custom.args);
+    // ChatGPT subscription
+    const cg = renderProvider('codex', {
+      provider: provider('openai_chatgpt', { id: 'prov-cg' }),
+      apiKey: '',
+      model: 'gpt-5.5',
+      chatgpt: { accessToken: KEY, accountId: 'acc-1', expiresAt: 1 },
+      reasoningEffort: 'low',
+    });
+    expect(cg.args).toContain('model_reasoning_effort="low"');
+    // no effort → no override
+    expect(render('codex', 'openai_compat', { baseUrl: 'http://x/v1' }).structuredArgs.join(' ')).not.toContain('model_reasoning_effort');
+  });
   it('ChatGPT subscription → chatgpt backend, token via auth.command, account id header from env', () => {
     const r = renderProvider('codex', {
       provider: provider('openai_chatgpt', { id: 'prov-cg', secretId: 's' }),

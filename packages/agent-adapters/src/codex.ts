@@ -3,6 +3,7 @@
 // Flow: initialize → initialized → thread/start|thread/resume → turn/start … turn/completed.
 
 import type { AgentEvent, ApprovalOption, FileDiff, ImageInput, McpServerSpec, SpentTokens, ToolKind } from '@vibe/shared';
+import { reasoningEffortsForModel } from '@vibe/shared';
 import { BaseSession, newId } from './base.js';
 import { RpcError, type RpcId } from './jsonrpc.js';
 import type * as cx from './codex-protocol.js';
@@ -167,6 +168,9 @@ export class CodexSession extends BaseSession {
       modes: CODEX_MODES.map(({ id, name, description }) => ({ id, name, description })),
       currentMode: this.mode,
       currentModel: this.model,
+      // The app-server protocol carries no effort at all — fall back to the shared conventions
+      // (set via launch arg; changing it restarts the session, see the server's setReasoningEffort).
+      reasoningEfforts: reasoningEffortsForModel(this.model).map((id) => ({ id })),
     };
     this.updateInfo({});
     // Model list needs a login; failures are fine.
@@ -637,7 +641,7 @@ export class CodexSession extends BaseSession {
 
   async setModel(model: string): Promise<void> {
     this.model = model;
-    this.updateInfo({ currentModel: model });
+    this.updateInfo({ currentModel: model, reasoningEfforts: reasoningEffortsForModel(model).map((id) => ({ id })) });
   }
 }
 

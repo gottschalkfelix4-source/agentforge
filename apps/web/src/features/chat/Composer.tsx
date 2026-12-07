@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import type { ApprovalPolicy, ImageInput, ModelCatalogEntry } from '@vibe/shared';
-import { ArrowUp, Check, ChevronDown, ImagePlus, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Square, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUp, Brain, Check, ChevronDown, ImagePlus, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Square, SlidersHorizontal, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -122,6 +122,7 @@ export function Composer({
   onStop,
   info,
   onModel,
+  onReasoningEffort,
   modelsFromProvider,
   modelCatalog,
   onMode,
@@ -143,6 +144,8 @@ export function Composer({
   onStop?: () => Promise<unknown>;
   info?: SessionInfo | null;
   onModel?: (id: string) => void;
+  /** Switch the reasoning effort; only rendered when the agent offers effort levels. */
+  onReasoningEffort?: (effort: string) => void;
   /** Models come from the session's provider profile (shows a link to manage them). */
   modelsFromProvider?: boolean;
   /** Names, prices and context sizes of the provider's models (OpenRouter). */
@@ -327,6 +330,8 @@ export function Composer({
   const models = info?.models ?? [];
   const modes = info?.modes ?? [];
   const currentMode = modes.find((m) => m.id === info?.currentMode);
+  const effortOptions = info?.reasoningEfforts ?? [];
+  const currentEffortOption = effortOptions.find((o) => o.id === info?.currentReasoningEffort);
 
   return (
     <div className="relative">
@@ -452,6 +457,17 @@ export function Composer({
                   </Link>
                 ) : undefined
               }
+            />
+          )}
+          {effortOptions.length > 0 && onReasoningEffort && (
+            <PickerMenu
+              icon={<Brain className="size-3.5" />}
+              label={currentEffortOption?.name ?? info?.currentReasoningEffort ?? 'Reasoning'}
+              title="Reasoning-Stärke"
+              items={effortOptions.map((o) => ({ id: o.id, name: o.name ?? o.id, description: o.description }))}
+              value={info?.currentReasoningEffort}
+              onSelect={onReasoningEffort}
+              disabled={disabled || running}
             />
           )}
           <div className="ml-auto flex items-center gap-1.5">

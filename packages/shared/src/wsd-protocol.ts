@@ -69,6 +69,8 @@ export interface AgentStartParams {
   env: Record<string, string>;
   model?: string | null;
   mode?: string | null;
+  /** Reasoning effort to apply after the handshake when the agent offers it (session.info `reasoningEfforts`). */
+  reasoningEffort?: string | null;
   mcpServers: McpServerSpec[];
   /** Resume an existing agent-side session/thread. */
   resumeExternalId?: string | null;
@@ -115,6 +117,7 @@ export interface WsdMethods {
   ];
   'agent.setMode': [{ sessionId: string; value: string }, { ok: true }];
   'agent.setModel': [{ sessionId: string; value: string }, { ok: true }];
+  'agent.setReasoningEffort': [{ sessionId: string; value: string }, { ok: true }];
   'agent.stop': [{ sessionId: string }, { ok: true }];
   'agent.list': [Record<string, never>, AgentSessionState[]];
   /** Buffered events with seq > since (wsd keeps the last ~5000 per session). */

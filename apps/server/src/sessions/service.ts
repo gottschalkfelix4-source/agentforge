@@ -64,6 +64,7 @@ export interface SessionRow {
   current_mode: string | null;
   provider_model?: string | null;
   provider_models_json?: string | null;
+  reasoning_effort?: string | null;
   approval_policy?: ApprovalPolicy;
   last_seq: number;
   created_at: string;
@@ -87,6 +88,7 @@ export const toSession = (r: SessionRow): AgentSession => ({
   approvalPolicy: r.approval_policy ?? 'ask',
   providerModels: r.provider_models_json ? (JSON.parse(r.provider_models_json) as string[]) : null,
   providerModel: r.provider_model ?? null,
+  reasoningEffort: r.reasoning_effort ?? null,
   lastSeq: r.last_seq,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -183,7 +185,7 @@ export class SessionStore {
   patch(
     id: string,
     patch: Partial<
-      Pick<SessionRow, 'title' | 'status' | 'status_message' | 'external_id' | 'current_model' | 'current_mode' | 'provider_model' | 'provider_models_json' | 'approval_policy'>
+      Pick<SessionRow, 'title' | 'status' | 'status_message' | 'external_id' | 'current_model' | 'current_mode' | 'provider_model' | 'provider_models_json' | 'reasoning_effort' | 'approval_policy'>
     >,
   ): SessionRow | undefined {
     this.db.update('agent_sessions', id, { ...patch, updated_at: nowIso() });
@@ -228,6 +230,9 @@ export class SessionStore {
           if (e.externalId && e.externalId !== row.external_id) upd.external_id = e.externalId;
           if (e.currentModel !== undefined && e.currentModel !== row.current_model) upd.current_model = e.currentModel;
           if (e.currentMode !== undefined && e.currentMode !== row.current_mode) upd.current_mode = e.currentMode;
+          if (e.currentReasoningEffort !== undefined && e.currentReasoningEffort !== (row.reasoning_effort ?? null)) {
+            upd.reasoning_effort = e.currentReasoningEffort;
+          }
           break;
         case 'user.message':
           if (row.title === DEFAULT_TITLE) upd.title = autoTitle(e.text);
@@ -362,7 +367,7 @@ export class SessionService {
   // ---- launch -------------------------------------------------------------------------
 
   private async launchParams(
-    row: Pick<SessionRow, 'id' | 'agent_id' | 'profile_id' | 'cwd' | 'last_seq' | 'external_id' | 'current_model' | 'current_mode' | 'provider_model'>,
+    row: Pick<SessionRow, 'id' | 'agent_id' | 'profile_id' | 'cwd' | 'last_seq' | 'external_id' | 'current_model' | 'current_mode' | 'provider_model' | 'reasoning_effort'>,
     resume: boolean,
   ): Promise<AgentStartParams> {
     const repo = providerRepo(this.ctx);
@@ -383,7 +388,7 @@ export class SessionService {
     const contextWindow = profile?.authMode === 'provider' ? await resolveLaunchContextWindow({ profile, provider, apiKey: creds.apiKey, modelOverride }) : null;
     let launch;
     try {
-      launch = buildStructuredLaunch(row.agent_id, { profile, provider, ...creds, modelOverride, contextWindow });
+      launch = buildStructuredLaunch(row.agent_id, { profile, provider, ...creds, modelOverride, contextWindow, reasoningEffort: row.reasoning_effort ?? null });
     } catch (err) {
       throw new HttpError(400, 'invalid_agent', (err as Error).message);
     }
@@ -398,6 +403,7 @@ export class SessionService {
       // Provider sessions: the model is part of the launch (env/config); the agent's own ids don't apply.
       model: this.providerModels(row) ? launch.model : ((resume ? row.current_model : null) ?? launch.model),
       mode: resume ? row.current_mode : null,
+      reasoningEffort: row.reasoning_effort ?? null,
       mcpServers: [agentforgeMcp(row.id), PLAYWRIGHT_MCP],
       resumeExternalId: resume ? row.external_id : null,
       startSeq: row.last_seq,
@@ -626,6 +632,35 @@ export class SessionService {
     this.store.patch(id, { provider_model: value });
     const client = this.connectedClient(row.project_id);
     if (client && row.status !== 'stopped' && row.status !== 'error') {
+      await client.call('agent.stop', { sessionId: id }).catch(() => undefined);
+    }
+    return this.resume(id);
+  }
+
+  /**
+   * Changes the reasoning effort. Agents that expose the effort at runtime (ACP config option) get it
+   * live; the rest (e.g. Codex, whose app-server has no effort field) need a restart — the effort is
+   * baked into the launch then, same as the model of provider sessions.
+   */
+  async setReasoningEffort(id: string, value: string): Promise<unknown> {
+    const row = this.store.require(id);
+    const client = this.connectedClient(row.project_id);
+    if (client && row.status !== 'stopped' && row.status !== 'error' && row.status !== 'starting') {
+      try {
+        await client.call('agent.setReasoningEffort', { sessionId: id, value });
+        if ((row.reasoning_effort ?? null) !== value) this.store.patch(id, { reasoning_effort: value });
+        return { ok: true as const };
+      } catch (err) {
+        // ENOTSUP: the agent offers no runtime hook; ENOTRUNNING: race with a stop — restart covers both.
+        const code = err instanceof WsdError ? err.data?.code : undefined;
+        if (code !== 'ENOTSUP' && code !== 'ENOTRUNNING') throw err;
+      }
+    }
+    if (row.status === 'running' || row.status === 'awaiting_approval') {
+      throw new HttpError(409, 'session_busy', 'Die Reasoning-Stärke kann gewechselt werden, sobald der Agent fertig ist');
+    }
+    this.store.patch(id, { reasoning_effort: value });
+    if (client && !FINISHED.includes(row.status)) {
       await client.call('agent.stop', { sessionId: id }).catch(() => undefined);
     }
     return this.resume(id);

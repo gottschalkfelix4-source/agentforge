@@ -113,7 +113,7 @@ export class WsdClient extends EventEmitter {
     if (!p) return;
     this.pending.delete(Number(msg.id));
     clearTimeout(p.timer);
-    if (msg.error) p.reject(new WsdError(msg.error.code, msg.error.message));
+    if (msg.error) p.reject(new WsdError(msg.error.code, msg.error.message, msg.error.data as { code?: string } | null | undefined));
     else p.resolve(msg.result);
   }
 
@@ -156,7 +156,12 @@ export class WsdClient extends EventEmitter {
 }
 
 export class WsdError extends Error {
-  constructor(readonly code: number, message: string) {
+  constructor(
+    readonly code: number,
+    message: string,
+    /** The daemon sends `data: { code }` with structured errors (e.g. `ENOTSUP`, `ENOTRUNNING`). */
+    readonly data?: { code?: string } | null,
+  ) {
     super(message);
   }
 }

@@ -3,6 +3,7 @@ export * from './wsd-protocol.js';
 export * from './ws-protocol.js';
 export * from './agents.js';
 export * from './agent-events.js';
+export * from './reasoning.js';
 export * from './sessions.js';
 export * from './git.js';
 export * from './preview.js';

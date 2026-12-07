@@ -130,6 +130,9 @@ export type AgentEvent =
       modes?: { id: string; name: string; description?: string }[];
       currentMode?: string | null;
       commands?: { name: string; description?: string }[];
+      /** Reasoning effort levels the agent offers for the current model (ACP config option `reasoning_effort`); absent = the agent offers none. */
+      reasoningEfforts?: { id: string; name?: string; description?: string }[];
+      currentReasoningEffort?: string | null;
     };
 
 export interface SessionEventRecord {

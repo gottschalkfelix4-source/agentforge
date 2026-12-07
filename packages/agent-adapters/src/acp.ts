@@ -217,6 +217,12 @@ export class AcpSession extends BaseSession {
     if (this.opts.mode && this.opts.mode !== this.info.currentMode) {
       await this.setMode(this.opts.mode).catch((e: Error) => this.emit({ type: 'error', message: `Modus konnte nicht gesetzt werden: ${e.message}` }));
     }
+    // Only when the agent offers the option at all — agents without it ignore a stored effort silently.
+    if (this.opts.reasoningEffort && this.opts.reasoningEffort !== this.info.currentReasoningEffort && this.reasoningOption()) {
+      await this.setReasoningEffort(this.opts.reasoningEffort).catch((e: Error) =>
+        this.emit({ type: 'error', message: `Reasoning-Stärke konnte nicht gesetzt werden: ${e.message}` }),
+      );
+    }
     // externalId last: session.info is only emitted from here on (one snapshot for the handshake).
     this.externalId = this.sessionId;
     this.updateInfo({});
@@ -250,16 +256,28 @@ export class AcpSession extends BaseSession {
     return models.find((o) => o.id === 'model') ?? models.find((o) => o.id !== 'provider') ?? models[0];
   }
 
-  /** Models/modes from the (1.x) session config options. */
+  /**
+   * The reasoning effort select among the config options. Qwen Code reports it as `reasoning_effort`
+   * in category `thought_level`; the match accepts either so other agents can name it differently.
+   */
+  private reasoningOption() {
+    return this.configOptions.find((o) => o.type === 'select' && (o.id === 'reasoning_effort' || o.category === 'thought_level'));
+  }
+
+  /** Models/modes/reasoning efforts from the (1.x) session config options. */
   private infoFromConfig(): Parameters<BaseSession['updateInfo']>[0] {
     const patch: Parameters<BaseSession['updateInfo']>[0] = {};
     const model = this.modelOption();
+    const reasoning = this.reasoningOption();
     for (const o of this.configOptions) {
       if (o.type !== 'select') continue;
       const opts = flattenSelect(o.options);
       if (o === model) {
         patch.models = opts.map((v) => ({ id: v.value, name: v.name }));
         patch.currentModel = o.currentValue;
+      } else if (o === reasoning) {
+        patch.reasoningEfforts = opts.map((v) => ({ id: v.value, name: v.name, ...(v.description ? { description: v.description } : {}) }));
+        patch.currentReasoningEffort = o.currentValue;
       } else if (o.category === 'mode' && !this.info.modes) {
         patch.modes = opts.map((v) => ({ id: v.value, name: v.name, ...(v.description ? { description: v.description } : {}) }));
         patch.currentMode = o.currentValue;
@@ -721,6 +739,19 @@ export class AcpSession extends BaseSession {
     // Pre-1.0 agents: unstable `session/set_model`.
     await this.rpc.request('session/set_model', { sessionId: this.sessionId, modelId: model });
     this.updateInfo({ currentModel: model });
+  }
+
+  async setReasoningEffort(effort: string): Promise<void> {
+    if (!this.sessionId) throw new Error('Keine Sitzung');
+    const cfg = this.reasoningOption();
+    if (!cfg) throw new Error('Der Agent bietet keine Reasoning-Stärke an');
+    const res = await this.rpc.request<acp.SetSessionConfigOptionResponse>('session/set_config_option', {
+      sessionId: this.sessionId,
+      configId: cfg.id,
+      value: effort,
+    });
+    if (res?.configOptions) this.configOptions = res.configOptions;
+    this.updateInfo({ ...this.infoFromConfig(), currentReasoningEffort: effort });
   }
 }
 

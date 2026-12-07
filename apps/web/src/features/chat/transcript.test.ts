@@ -184,6 +184,8 @@ describe('transcript reducer', () => {
           models: [{ id: 'a', name: 'A' }],
           currentModel: 'a',
           commands: [{ name: 'init' }],
+          reasoningEfforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+          currentReasoningEffort: 'low',
         },
         { type: 'session.info', externalId: 'x', currentModel: 'b' },
         { type: 'status', status: 'running' },
@@ -193,6 +195,9 @@ describe('transcript reducer', () => {
     expect(s.info?.models).toHaveLength(1);
     expect(s.info?.currentModel).toBe('b');
     expect(s.info?.commands[0]?.name).toBe('init');
+    // later info events without the fields keep the previous values
+    expect(s.info?.reasoningEfforts.map((o) => o.id)).toEqual(['low', 'high']);
+    expect(s.info?.currentReasoningEffort).toBe('low');
     expect(s.status).toBe('running');
   });
 

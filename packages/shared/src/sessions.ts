@@ -35,6 +35,8 @@ export interface AgentSession {
   providerModels: string[] | null;
   /** Model selected from `providerModels`. */
   providerModel: string | null;
+  /** Reasoning effort selected for this session (null = agent default / none selected). */
+  reasoningEffort: string | null;
   lastSeq: number;
   createdAt: string;
   updatedAt: string;

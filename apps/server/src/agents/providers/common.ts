@@ -9,6 +9,8 @@ export interface RenderInput {
   chatgpt?: { accessToken: string; accountId: string; expiresAt: number } | null;
   /** Context window of the model as reported by the provider (see context-window.ts); null = unknown. */
   contextWindow?: number | null;
+  /** Reasoning effort chosen in the chat picker; baked into the launch for agents without a runtime hook. */
+  reasoningEffort?: string | null;
 }
 
 /**

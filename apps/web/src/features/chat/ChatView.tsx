@@ -147,17 +147,20 @@ function SessionPane({ projectId, session, toggle }: { projectId: string; sessio
       modes: [],
       currentMode: null,
       commands: [],
+      reasoningEfforts: [],
+      currentReasoningEffort: null,
     };
     return {
       ...base,
       currentModel: base.currentModel ?? session.currentModel,
       currentMode: base.currentMode ?? session.currentMode,
+      currentReasoningEffort: base.currentReasoningEffort ?? session.reasoningEffort,
       // Sessions with a provider profile (API key / own endpoint / Ollama) pick from the provider's models.
       ...(providerModels
         ? { models: providerModels.map((m) => ({ id: m, name: m })), currentModel: session.providerModel ?? providerModels[0] ?? null }
         : {}),
     };
-  }, [state.info, session.currentModel, session.currentMode, session.providerModels, session.providerModel, session.externalId]);
+  }, [state.info, session.currentModel, session.currentMode, session.reasoningEffort, session.providerModels, session.providerModel, session.externalId]);
 
   // Provider catalog (OpenRouter): readable names, prices and context sizes of the session's models.
   const profiles = useProfiles();
@@ -176,6 +179,12 @@ function SessionPane({ projectId, session, toggle }: { projectId: string; sessio
     run(
       actions.model(id).then(() => toast.success(`Modell: ${name} – Agent wird mit dem neuen Modell fortgesetzt`)),
     );
+  };
+
+  const switchReasoningEffort = (effort: string) => {
+    if (effort === (info?.currentReasoningEffort ?? null)) return;
+    const name = info?.reasoningEfforts.find((o) => o.id === effort)?.name ?? effort;
+    run(actions.reasoningEffort(effort).then(() => toast.success(`Reasoning-Stärke: ${name}`)));
   };
 
   const send = async (text: string, images: ComposerImage[]) => {
@@ -350,6 +359,7 @@ function SessionPane({ projectId, session, toggle }: { projectId: string; sessio
             onStop={actions.cancel}
             info={info}
             onModel={switchModel}
+            onReasoningEffort={switchReasoningEffort}
             modelsFromProvider={!!session.providerModels}
             modelCatalog={catalog.data}
             onMode={(id) => run(actions.mode(id))}

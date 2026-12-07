@@ -137,6 +137,7 @@ so they keep running while the app server restarts; events are backfilled on rec
 | POST | /api/sessions/:sid/mode | `{mode}` | `{ok:true}` (ids from `session.info.modes`) |
 | POST | /api/sessions/:sid/approval-policy | `{policy: ask\|edits\|all}` | AgentSession – "Freigaben": Agentforge answers the agent's permission requests itself (`edits` = file changes, `all` = everything; one-time permission preferred over "always allow"). Open requests the new policy covers are answered right away. Also `approvalPolicy` in CreateSessionRequest / RunTaskRequest; without it the profile's `approvalPolicy` applies (AgentProfile, default `ask`). Independent of the agent's own modes. |
 | POST | /api/sessions/:sid/model | `{model}` | `{ok:true}` (ids from `session.info.models`) |
+| POST | /api/sessions/:sid/reasoning-effort | `{effort}` | `{ok:true}` (ids from `session.info.reasoningEfforts`; empty list = the agent offers none). Applied live when the agent exposes the ACP config option `reasoning_effort` (Qwen Code); otherwise the session is restarted with the effort baked into the launch (Codex: `-c model_reasoning_effort=`). `session_busy` (409) while a turn runs and no live hook exists. Persisted as `AgentSession.reasoningEffort` and re-applied on resume. |
 | POST | /api/sessions/:sid/stop | – | AgentSession (`stopped`) |
 | POST | /api/sessions/:sid/resume | – | AgentSession (restarts the agent with `resumeExternalId`) |
 | GET | /api/settings/chat | – | `{allowClaudeSubscriptionChat: boolean}` |

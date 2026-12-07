@@ -262,4 +262,8 @@ export const migrations: string[] = [
   /* v9: the agent of a task run declares the task done (task_done tool) before Agentforge commits/pushes/opens the PR */ `
   ALTER TABLE task_runs ADD COLUMN agent_done INTEGER NOT NULL DEFAULT 0;
   `,
+
+  /* v10: the reasoning effort selected for a chat session (null = agent default / none) */ `
+  ALTER TABLE agent_sessions ADD COLUMN reasoning_effort TEXT;
+  `,
 ];

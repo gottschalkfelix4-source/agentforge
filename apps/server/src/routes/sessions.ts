@@ -70,6 +70,9 @@ export async function sessionsRoutes(app: FastifyInstance, ctx: AppContext) {
   );
   app.post<S>('/api/sessions/:sid/mode', async (req) => svc.setMode(req.params.sid, z.object({ mode: z.string().min(1) }).parse(req.body).mode));
   app.post<S>('/api/sessions/:sid/model', async (req) => svc.setModel(req.params.sid, z.object({ model: z.string().min(1) }).parse(req.body).model));
+  app.post<S>('/api/sessions/:sid/reasoning-effort', async (req) =>
+    svc.setReasoningEffort(req.params.sid, z.object({ effort: z.string().min(1).max(64) }).parse(req.body).effort),
+  );
   app.post<S>('/api/sessions/:sid/stop', async (req) => svc.stop(req.params.sid));
   app.post<S>('/api/sessions/:sid/resume', async (req) => svc.resume(req.params.sid));
 
