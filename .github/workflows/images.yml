@@ -84,7 +84,9 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         env:
-          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+          # Single-platform export rejects index-level annotations ("index annotations not
+          # supported for single platform export") — manifest level only.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest
         with:
           images: ${{ steps.vars.outputs.image }}
           flavor: |
