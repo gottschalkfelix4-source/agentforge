@@ -15,7 +15,7 @@ export function ViewSwitcher() {
   const view = useUi((s) => s.projectView);
   const setView = useUi((s) => s.setProjectView);
   return (
-    <nav className="ml-2 flex items-center gap-0.5 rounded-lg border border-border bg-panel p-0.5" aria-label="Projektansicht">
+    <nav className="ml-1 flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-panel p-0.5 sm:ml-2" aria-label="Projektansicht">
       {VIEWS.map((v) => (
         <button
           key={v.id}
@@ -23,7 +23,7 @@ export function ViewSwitcher() {
           onClick={() => setView(v.id)}
           aria-current={view === v.id ? 'page' : undefined}
           className={cn(
-            'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+            'flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors sm:px-2.5',
             view === v.id ? 'bg-muted text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
           )}
         >

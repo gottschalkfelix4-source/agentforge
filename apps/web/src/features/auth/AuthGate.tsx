@@ -49,7 +49,7 @@ export function PublicOnly({ mode, children }: { mode: 'login' | 'setup'; childr
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className="flex h-full items-center justify-center overflow-auto bg-sidebar p-4">
+    <div className="safe-top safe-x safe-bottom flex h-full items-center justify-center overflow-auto bg-sidebar p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <Logo className="size-10" />

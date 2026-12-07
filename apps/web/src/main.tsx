@@ -11,6 +11,15 @@ import './styles.css';
 
 const queryClient = createQueryClient();
 
+// PWA: Service Worker nur in Produktion registrieren (App-Shell-Cache, Offline-Fallback).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* Registrierung darf die App niemals brechen. */
+    });
+  });
+}
+
 // Any 401 from the API → re-check /api/me; the auth gate then redirects to /login.
 setUnauthorizedHandler(() => {
   void queryClient.invalidateQueries({ queryKey: qk.me });

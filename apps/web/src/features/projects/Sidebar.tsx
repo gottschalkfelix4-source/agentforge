@@ -85,7 +85,8 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-r border-border bg-sidebar">
+    // Auf schmalen Screens liegt die aufgeklappte Seitenleiste als Overlay über dem Inhalt.
+    <aside className="flex w-[260px] shrink-0 flex-col border-r border-border bg-sidebar max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:shadow-2xl">
       <div className="flex h-12 items-center gap-2 px-3">
         <Logo className="size-6" />
         <span className="text-[15px] font-semibold tracking-tight">Agentforge</span>

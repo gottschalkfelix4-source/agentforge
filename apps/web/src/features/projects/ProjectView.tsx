@@ -81,8 +81,8 @@ function ProjectViewInner({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4">
-        <h1 className="truncate text-[15px] font-semibold">{p.name}</h1>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:gap-3 sm:px-4">
+        <h1 className="min-w-0 truncate text-[15px] font-semibold">{p.name}</h1>
         <WorkspaceStatusBadge status={status} />
         <ViewSwitcher />
         {p.gitUrl && (
@@ -93,7 +93,7 @@ function ProjectViewInner({ projectId }: { projectId: string }) {
             </span>
           </Tooltip>
         )}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {running && (projectView === 'agent' || projectView === 'code') && (
             <Tooltip content={rightPanel ? 'Seitenpanel ausblenden' : 'Vorschau & Git einblenden'}>
               <Button
@@ -114,18 +114,19 @@ function ProjectViewInner({ projectId }: { projectId: string }) {
           )}
           {running ? (
             <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => run('restart')}>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => run('restart')} aria-label="Workspace neu starten">
                 <RotateCw className={action.isPending && action.variables === 'restart' ? 'animate-spin' : ''} />
-                Neu starten
+                <span className="hidden sm:inline">Neu starten</span>
               </Button>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => run('stop')}>
-                <Power /> Stoppen
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => run('stop')} aria-label="Workspace stoppen">
+                <Power />
+                <span className="hidden sm:inline">Stoppen</span>
               </Button>
             </>
           ) : (
-            <Button variant="brand" size="sm" disabled={busy} onClick={() => run('start')}>
+            <Button variant="brand" size="sm" disabled={busy} onClick={() => run('start')} aria-label="Workspace starten">
               {busy ? <Loader2 className="animate-spin" /> : <Play />}
-              Starten
+              <span className="hidden sm:inline">Starten</span>
             </Button>
           )}
           <DropdownMenu>

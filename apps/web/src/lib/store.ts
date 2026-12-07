@@ -38,11 +38,12 @@ export const useUi = create<UiState>()(
   persist(
     (set, get) => ({
       theme: 'dark',
-      sidebarCollapsed: false,
+      // Auf schmalen Screens (Phone) starten Seitenleiste und Seitenpanel eingeklappt.
+      sidebarCollapsed: typeof window !== 'undefined' && window.innerWidth < 768,
       terminalVisible: true,
       terminalMaximized: false,
       projectView: 'agent',
-      rightPanel: 'preview',
+      rightPanel: typeof window !== 'undefined' && window.innerWidth < 1024 ? null : 'preview',
       setProjectView: (v) => set({ projectView: v }),
       setRightPanel: (p) => set({ rightPanel: p }),
       setTheme: (t) => {

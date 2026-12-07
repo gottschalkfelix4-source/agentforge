@@ -41,7 +41,8 @@ export function WorkspaceStatusBadge({ status }: { status: WorkspaceStatus }) {
   return (
     <Badge variant={variant}>
       <StatusDot status={status} className="size-1.5 shadow-none" />
-      {STATUS_LABEL[status]}
+      {/* Auf schmalen Screens nur der Punkt – der Text sprengt den Header. */}
+      <span className="hidden sm:inline">{STATUS_LABEL[status]}</span>
     </Badge>
   );
 }

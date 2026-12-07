@@ -86,6 +86,14 @@
   #root {
     height: 100%;
   }
+  /* Safari/iOS: dvh folgt der dynamischen Adressleiste statt 100vh zu überzeichen. */
+  @supports (height: 100dvh) {
+    html,
+    body,
+    #root {
+      height: 100dvh;
+    }
+  }
   body {
     background: var(--background);
     color: var(--foreground);
@@ -93,10 +101,36 @@
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    /* Doppeltippen-Zoom entfernt – fühlt sich in der installierten App nativer an. */
+    touch-action: manipulation;
   }
   ::selection {
     background: color-mix(in oklch, var(--brand) 35%, transparent);
   }
+}
+
+/* iOS zoomt beim Fokus einer Eingabe automatisch hinein, wenn die Schrift < 16px ist.
+ * Absichtlich außerhalb von @layer: ungeschichtete Regeln schlagen die Tailwind-Utilities. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* PWA/iOS: Inhalte frei von Notch, Home-Indicator und abrundungen halten. */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-x {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* thin scrollbars */
