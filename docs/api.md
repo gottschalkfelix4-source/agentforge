@@ -52,8 +52,8 @@ Dev: web on :5180 (Vite, proxies `/api` and `/ws` to :8787), server on :8787 (co
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | /api/system/info?refresh=1 | – | version, uptime, dataDir, hostDataPath, previewMode, workspaceImage `{name,present,id,digest,created,sizeBytes,version}`, outdatedWorkspaces, workspaces `{total,running,connected}`, disk `{totalBytes,entries[],partial}` (cached 60 s; `refresh=1` recomputes), idle, pull |
-| GET | /api/system/settings | – | `{workspaceIdleMinutes, workspaceIdleMinutesStored, workspaceIdleMinutesEnv}` |
-| PUT | /api/system/settings | `{workspaceIdleMinutes: number \| null}` (0 = off, null = env default) | same as GET |
+| GET | /api/system/settings | – | `{workspaceIdleMinutes, workspaceIdleMinutesStored, workspaceIdleMinutesEnv, workspaceImage, workspaceImageStored, workspaceImageEnv}` |
+| PUT | /api/system/settings | `{workspaceIdleMinutes?: number \| null, workspaceImage?: string \| null}` (0 = off, null = env default; `workspaceImage` sets the image workspaces are created from and overrides `WORKSPACE_IMAGE` — persisted, no restart needed) | same as GET |
 | GET | /api/system/backup?projects=1 | – | `application/gzip` stream (tar.gz: manifest.json, vibe.sqlite, [secret.key], [projects/…]); see docs/backup.md |
 | POST | /api/system/pull-image | – | PullState `{state: idle\|pulling\|done\|error, progress, error, updated, …}` – starts a background pull |
 | GET | /api/system/pull-image | – | PullState (poll while `pulling`) |

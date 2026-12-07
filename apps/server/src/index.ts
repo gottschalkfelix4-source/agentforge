@@ -22,6 +22,7 @@ import { previewsRoutes } from './routes/previews.js';
 import { pmRoutes } from './routes/pm.js';
 import { toolsRoutes } from './routes/tools.js';
 import { systemRoutes } from './routes/system.js';
+import { storedWorkspaceImage } from './ops/workspace-image.js';
 import { SecretStore } from './secrets.js';
 import { HttpError, WorkspaceManager } from './workspaces/manager.js';
 import { WsdError } from './workspaces/wsd-client.js';
@@ -39,6 +40,9 @@ async function main() {
   tolerateEmptyBodies(app);
 
   const db = new Db(path.join(config.dataDir, 'db', 'vibe.sqlite'));
+  // The workspace image set in the UI wins over the WORKSPACE_IMAGE environment variable.
+  const storedImage = storedWorkspaceImage(db);
+  if (storedImage) config.workspaceImage = storedImage;
   const secrets = new SecretStore(db, config.dataDir, config.secretKey);
   const auth = new Auth(db, config.dataDir, (m) => app.log.info(m), config.secureCookies);
   const orch = new Orchestrator(config);

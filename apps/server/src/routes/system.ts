@@ -4,13 +4,23 @@ import type { AppContext } from '../app-context.js';
 import { createBackupStream } from '../ops/backup.js';
 import { effectiveIdleMinutes, envIdleMinutes, IdleStopper, setStoredIdleMinutes, storedIdleMinutes } from '../ops/idle.js';
 import { DiskUsageCache, imageInfo, ImagePuller, outdatedWorkspaces } from '../ops/system-info.js';
+import { effectiveWorkspaceImage, envWorkspaceImage, setStoredWorkspaceImage, storedWorkspaceImage } from '../ops/workspace-image.js';
 
 // Phase 7 – operations: system info, backup/export, image update, idle auto-stop.
 // Response shapes are documented in docs/api.md (section "System / Betrieb").
 
 const settingsBody = z.object({
   /** Minutes without running terminals/agents before a workspace is stopped; 0 = off, null = use env default. */
-  workspaceIdleMinutes: z.number().int().min(0).max(7 * 24 * 60).nullable(),
+  workspaceIdleMinutes: z.number().int().min(0).max(7 * 24 * 60).nullable().optional(),
+  /** Image reference workspaces are created from; null = use the WORKSPACE_IMAGE env default. */
+  workspaceImage: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .refine((v) => !/\s/.test(v), 'Darf keine Leerzeichen enthalten')
+    .nullable()
+    .optional(),
 });
 
 /** True for references with a registry host (e.g. `ghcr.io/owner/img:tag`), false for local tags like `img:dev`. */
@@ -22,31 +32,38 @@ export function isRegistryImage(ref: string): boolean {
 export async function systemRoutes(app: FastifyInstance, ctx: AppContext) {
   const log = { info: (m: string) => app.log.info(m), warn: (m: string) => app.log.warn(m) };
   const disk = new DiskUsageCache(ctx.cfg.dataDir);
-  const puller = new ImagePuller(ctx.orch.docker, ctx.cfg.workspaceImage);
+  const puller = new ImagePuller(ctx.orch.docker, () => ctx.cfg.workspaceImage);
   const idle = new IdleStopper({ db: ctx.db, workspaces: ctx.workspaces, log });
   idle.start();
   app.addHook('onClose', async () => idle.stopTimer());
 
   // Keep the workspace image current: pull shortly after start and every 6 h (registry images only —
-  // locally built tags can't be pulled). Stopped workspaces switch to the new image on their next start.
-  if (isRegistryImage(ctx.cfg.workspaceImage)) {
-    const autoPull = async () => {
-      if ((await ctx.orch.ping()).ok) puller.start(log);
-    };
-    const first = setTimeout(() => void autoPull(), 30_000);
-    const every = setInterval(() => void autoPull(), 6 * 60 * 60 * 1000);
-    first.unref();
-    every.unref();
-    app.addHook('onClose', async () => {
-      clearTimeout(first);
-      clearInterval(every);
-    });
-  }
+  // locally built tags can't be pulled; the check runs per pull so switching the image in the
+  // settings enables auto-pull right away). Stopped workspaces switch to the new image on their next start.
+  const autoPull = async () => {
+    if (!isRegistryImage(ctx.cfg.workspaceImage)) return;
+    if ((await ctx.orch.ping()).ok) puller.start(log);
+  };
+  const first = setTimeout(() => void autoPull(), 30_000);
+  const every = setInterval(() => void autoPull(), 6 * 60 * 60 * 1000);
+  first.unref();
+  every.unref();
+  app.addHook('onClose', async () => {
+    clearTimeout(first);
+    clearInterval(every);
+  });
 
-  const settings = () => ({
+  const idleSettings = () => ({
     workspaceIdleMinutes: effectiveIdleMinutes(ctx.db),
     workspaceIdleMinutesStored: storedIdleMinutes(ctx.db),
     workspaceIdleMinutesEnv: envIdleMinutes(),
+  });
+
+  const settings = () => ({
+    ...idleSettings(),
+    workspaceImage: effectiveWorkspaceImage(ctx.db),
+    workspaceImageStored: storedWorkspaceImage(ctx.db),
+    workspaceImageEnv: envWorkspaceImage(),
   });
 
   app.get<{ Querystring: { refresh?: string } }>('/api/system/info', async (req) => {
@@ -79,7 +96,7 @@ export async function systemRoutes(app: FastifyInstance, ctx: AppContext) {
           : 0,
       workspaces: { total: counts.total, running: counts.running, connected: ctx.workspaces.connectedProjects().length },
       disk: await disk.get(req.query.refresh === '1'),
-      idle: { ...settings(), idleSince: idle.snapshot() },
+      idle: { ...idleSettings(), idleSince: idle.snapshot() },
       pull: puller.state(),
     };
   });
@@ -88,8 +105,15 @@ export async function systemRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put('/api/system/settings', async (req) => {
     const body = settingsBody.parse(req.body);
-    setStoredIdleMinutes(ctx.db, body.workspaceIdleMinutes);
-    void idle.tick();
+    if (body.workspaceIdleMinutes !== undefined) {
+      setStoredIdleMinutes(ctx.db, body.workspaceIdleMinutes);
+      void idle.tick();
+    }
+    if (body.workspaceImage !== undefined) {
+      setStoredWorkspaceImage(ctx.db, body.workspaceImage);
+      ctx.cfg.workspaceImage = body.workspaceImage ?? envWorkspaceImage();
+      log.info(`Workspace-Image gesetzt: ${ctx.cfg.workspaceImage}${body.workspaceImage ? '' : ' (Env-Standard)'}`);
+    }
     return settings();
   });
 

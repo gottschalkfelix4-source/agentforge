@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { PreviewMode } from '@vibe/shared';
+import { DEFAULT_WORKSPACE_IMAGE } from './ops/workspace-image.js';
 import { parseTrustProxy } from './trust-proxy.js';
 
 const env = process.env;
@@ -49,7 +50,8 @@ export const config = {
    */
   hostDataPath: env.HOST_DATA_PATH ?? dataDir,
   webDist: env.VIBE_WEB_DIST ?? null,
-  workspaceImage: env.WORKSPACE_IMAGE ?? 'agentforge-workspace:dev',
+  /** Default from the environment; a stored setting (Einstellungen → System) overrides it at startup. */
+  workspaceImage: env.WORKSPACE_IMAGE ?? DEFAULT_WORKSPACE_IMAGE,
   networkName: env.VIBE_NETWORK ?? 'agentforge-net',
   inContainer,
   /**

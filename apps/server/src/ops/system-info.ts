@@ -156,37 +156,43 @@ export const PULL_TIMEOUT_MS = 30 * 60_000;
 export class ImagePuller {
   private s: PullState;
 
-  constructor(private readonly docker: Docker, private readonly image: string) {
-    this.s = { state: 'idle', image, startedAt: null, finishedAt: null, progress: null, error: null, updated: null, previousId: null, currentId: null };
+  /** The image is read per pull so a setting change (Einstellungen → System) takes effect immediately. */
+  constructor(
+    private readonly docker: Docker,
+    private readonly imageOf: () => string,
+  ) {
+    this.s = { state: 'idle', image: imageOf(), startedAt: null, finishedAt: null, progress: null, error: null, updated: null, previousId: null, currentId: null };
   }
 
   state(): PullState {
-    return { ...this.s };
+    return { ...this.s, image: this.imageOf() };
   }
 
   /** Starts a pull unless one is already running. */
   start(log: { info: (m: string) => void; warn: (m: string) => void }): PullState {
     if (this.s.state === 'pulling') return this.state();
-    this.s = { ...this.s, state: 'pulling', startedAt: new Date().toISOString(), finishedAt: null, progress: 'Starte …', error: null, updated: null };
+    const image = this.imageOf();
+    this.s = { ...this.s, image, state: 'pulling', startedAt: new Date().toISOString(), finishedAt: null, progress: 'Starte …', error: null, updated: null };
     void this.run()
-      .then(() => log.info(`Workspace-Image ${this.image} aktualisiert (neu: ${this.s.updated ? 'ja' : 'nein'}).`))
+      .then(() => log.info(`Workspace-Image ${image} aktualisiert (neu: ${this.s.updated ? 'ja' : 'nein'}).`))
       .catch((err: Error) => {
         this.s = { ...this.s, state: 'error', error: err.message, finishedAt: new Date().toISOString() };
-        log.warn(`Workspace-Image ${this.image} konnte nicht gezogen werden: ${err.message}`);
+        log.warn(`Workspace-Image ${image} konnte nicht gezogen werden: ${err.message}`);
       });
     return this.state();
   }
 
   private async run() {
-    const before = await imageInfo(this.docker, this.image);
+    const image = this.imageOf();
+    const before = await imageInfo(this.docker, image);
     this.s.previousId = before.id;
     let stream: NodeJS.ReadableStream;
     try {
-      stream = await this.docker.pull(this.image);
+      stream = await this.docker.pull(image);
     } catch (err) {
       throw new Error(
         `${(err as Error).message}. Lokal gebaute Images (ohne Registry, z. B. agentforge-workspace:dev) können nicht gezogen werden – ` +
-          'neu bauen mit: docker build -f docker/workspace/Dockerfile -t <image> .',
+          'neu bauen mit: docker build -f docker/workspace/Dockerfile -t <image> . Oder in den Einstellungen ein Registry-Image eintragen.',
       );
     }
     await new Promise<void>((resolve, reject) => {
@@ -207,7 +213,7 @@ export class ImagePuller {
         },
       );
     });
-    const after = await imageInfo(this.docker, this.image);
+    const after = await imageInfo(this.docker, image);
     this.s = {
       ...this.s,
       state: 'done',

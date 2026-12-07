@@ -40,6 +40,9 @@ interface SystemSettings {
   workspaceIdleMinutes: number;
   workspaceIdleMinutesStored: number | null;
   workspaceIdleMinutesEnv: number;
+  workspaceImage: string;
+  workspaceImageStored: string | null;
+  workspaceImageEnv: string;
 }
 
 interface SystemDetails {
@@ -113,6 +116,12 @@ function Row({ label, ok, children }: { label: string; ok?: boolean; children: R
 }
 
 const Mono = ({ children }: { children: React.ReactNode }) => <code className="font-mono text-[13px]">{children}</code>;
+
+/** Same rule as the server (routes/system.ts): a reference with a registry host can be pulled. */
+const isRegistryImage = (ref: string) => {
+  const first = ref.split('/')[0] ?? '';
+  return ref.includes('/') && (first.includes('.') || first.includes(':') || first === 'localhost');
+};
 
 function RowsSkeleton() {
   return (
@@ -267,6 +276,23 @@ function ImageSection() {
     queryFn: () => request<PullState>('/system/pull-image'),
     refetchInterval: (q) => (q.state.data?.state === 'pulling' ? 1500 : false),
   });
+  const settings = useQuery({ queryKey: ['system', 'settings'], queryFn: () => request<SystemSettings>('/system/settings') });
+  const [imageValue, setImageValue] = React.useState('');
+  React.useEffect(() => {
+    if (settings.data) setImageValue(settings.data.workspaceImage);
+  }, [settings.data]);
+
+  const saveImage = useMutation({
+    mutationFn: (image: string | null) =>
+      request<SystemSettings>('/system/settings', { method: 'PUT', body: { workspaceImage: image } }),
+    onSuccess: (s) => {
+      qc.setQueryData(['system', 'settings'], s);
+      void qc.invalidateQueries({ queryKey: infoKey });
+      void qc.invalidateQueries({ queryKey: pullKey });
+      toast.success(`Workspace-Image: ${s.workspaceImage}`);
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
   const start = useMutation({
     mutationFn: () => request<PullState>('/system/pull-image', { method: 'POST' }),
     onSuccess: (s) => {
@@ -307,6 +333,34 @@ function ImageSection() {
       />
       <Card>
         <CardContent className="py-1">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border py-3 text-sm">
+            <Input
+              className="w-96 font-mono text-[13px]"
+              value={imageValue}
+              onChange={(e) => setImageValue(e.target.value)}
+              placeholder="ghcr.io/…/agentforge-workspace:latest"
+              aria-label="Workspace-Image"
+              disabled={!settings.data}
+            />
+            <Button
+              size="sm"
+              onClick={() => saveImage.mutate(imageValue.trim())}
+              disabled={!settings.data || saveImage.isPending || imageValue.trim() === '' || /\s/.test(imageValue.trim())}
+            >
+              Übernehmen
+            </Button>
+            {settings.data?.workspaceImageStored && (
+              <Button size="sm" variant="ghost" onClick={() => saveImage.mutate(null)} disabled={saveImage.isPending}>
+                Env-Standard ({settings.data.workspaceImageEnv})
+              </Button>
+            )}
+          </div>
+          {imageValue.trim() !== '' && !isRegistryImage(imageValue.trim()) && (
+            <p className="border-b border-border py-2 text-xs text-muted-foreground">
+              Lokal gebaute Images (ohne Registry) können nicht per „Aktualisieren“ gezogen werden. Für Updates aus GHCR &amp;
+              Co. ein Registry-Image wie <code className="font-mono">ghcr.io/owner/agentforge-workspace:latest</code> eintragen.
+            </p>
+          )}
           {!details.data ? (
             <RowsSkeleton />
           ) : (
@@ -342,8 +396,9 @@ function ImageSection() {
         </CardContent>
       </Card>
       <p className="mt-2 text-xs text-muted-foreground">
-        Bestehende Workspaces nutzen das neue Image erst nach <strong>„Neu erstellen“</strong> im jeweiligen Projekt
-        (Dateien und Agent-Logins bleiben erhalten).
+        Registry-Images werden beim Start und alle 6 Stunden automatisch auf Updates geprüft. Bestehende Workspaces nutzen
+        das neue Image erst nach <strong>„Neu erstellen“</strong> im jeweiligen Projekt (Dateien und Agent-Logins bleiben
+        erhalten); gestoppte Workspaces wechseln beim nächsten Start automatisch.
         {outdated > 0 && (
           <Badge variant="warning" className="ml-2">
             {outdated} Workspace{outdated === 1 ? '' : 's'} mit altem Image
