@@ -131,7 +131,7 @@ des Workspace-Images.
 
 ## Schnellstart
 
-Voraussetzung: Docker ≥ 24 auf Linux, Unraid oder Docker Desktop. Fertige Images gibt es für `amd64` und `arm64`.
+Voraussetzung: Docker ≥ 24 auf Linux, Unraid oder Docker Desktop. Fertige Images gibt es für `amd64` (für `arm64` selbst bauen, siehe docs/installation.md).
 
 ```bash
 git clone https://github.com/gottschalkfelix4-source/agentforge.git

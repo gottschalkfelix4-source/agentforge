@@ -7,8 +7,8 @@ Agentforge besteht aus zwei Images:
 | `ghcr.io/gottschalkfelix4-source/agentforge` | Web-UI + API-Server. Läuft dauerhaft, braucht den Docker-Socket. |
 | `ghcr.io/gottschalkfelix4-source/agentforge-workspace` | Vorlage für die Projekt-Workspaces (Toolchain, Agent-CLIs, Workspace-Daemon). Wird vom Server bei Bedarf gezogen – nicht selbst starten. |
 
-Beide gibt es für `linux/amd64` und `linux/arm64`. Tags: `latest` (Stand `main`), `1.2.3` / `1.2` / `1` (Releases),
-`sha-<commit>`.
+Beide gibt es fertig für `linux/amd64`. Tags: `latest` (Stand `main`), `1.2.3` / `1.2` / `1` (Releases),
+`sha-<commit>`. Für `linux/arm64` selbst bauen: `docker buildx build --platform linux/arm64 -f docker/<dir>/Dockerfile -t <image> .`
 
 ## Voraussetzungen
 
