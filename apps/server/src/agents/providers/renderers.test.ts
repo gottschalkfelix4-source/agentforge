@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_MANIFESTS, type AgentProfile, type ProviderKind } from '@vibe/shared';
 import type { ProviderRecord } from '../../routes/providers.js';
 import { buildAgentLaunch, buildStructuredLaunch } from '../launch.js';
-import { CLINE_SETTINGS_WRAP, renderProvider } from './renderers.js';
+import { AIDER_METADATA_WRAP, CLINE_SETTINGS_WRAP, QWEN_SETTINGS_WRAP, renderProvider } from './renderers.js';
 
 const KEY = 'sk-super-secret-123';
 
@@ -175,13 +175,58 @@ describe('gemini / qwen / copilot / cline / aider / goose', () => {
   it('gemini → GEMINI_API_KEY + default auth type', () => {
     expect(render('gemini', 'gemini').env).toEqual({ GEMINI_API_KEY: KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key' });
   });
-  it('qwen → OpenAI env + --auth-type for TUI and ACP', () => {
+  it('qwen → OpenAI env + --auth-type for TUI and ACP (no reported window)', () => {
     const r = render('qwen', 'ollama', {}, 'qwen3-coder');
     expect(r.env).toMatchObject({ OPENAI_BASE_URL: 'http://host.docker.internal:11434/v1', OPENAI_MODEL: 'qwen3-coder', QWEN_DEFAULT_AUTH_TYPE: 'openai' });
+    expect(r.env.VIBE_QWEN_SETTINGS).toBeUndefined();
     const s = buildStructuredLaunch('qwen', { profile: profile('qwen'), provider: provider('anthropic'), apiKey: KEY });
     expect(s.args).toEqual(['--acp', '--auth-type', 'anthropic']);
     expect(s.model).toBeNull(); // env selects it; ACP ids differ
     expect(s.env).toMatchObject({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: 'https://api.anthropic.com', ANTHROPIC_MODEL: 'm1' });
+  });
+  it('qwen + known window → keyless modelProviders settings file, model env unset, --model pins it', () => {
+    const ctx = {
+      profile: profile('qwen'),
+      provider: provider('openai_compat', { id: 'prov-q', baseUrl: 'http://x/v1', models: ['a', 'b'] }),
+      apiKey: KEY,
+      modelOverride: 'a',
+      contextWindow: 60_000,
+    };
+    const s = buildStructuredLaunch('qwen', ctx);
+    expect(s.command).toBe('sh');
+    expect(s.args).toEqual([...QWEN_SETTINGS_WRAP.slice(1), 'qwen', '--acp', '--auth-type', 'openai', '--model', 'a']);
+    expect(s.model).toBeNull();
+    expect(s.contextWindow).toBe(60_000);
+    expect(s.env.QWEN_CODE_SYSTEM_SETTINGS_PATH).toBe('/tmp/agentforge-qwen/prov-q-a/settings.json');
+    // The env model/base URL would win over the settings entry — they must stay unset on this path.
+    expect(s.env.OPENAI_MODEL).toBeUndefined();
+    expect(s.env.OPENAI_BASE_URL).toBeUndefined();
+    expect(s.env.OPENAI_API_KEY).toBe(KEY);
+    expect(s.env.VIBE_QWEN_SETTINGS).not.toContain(KEY);
+    const settings = JSON.parse(s.env.VIBE_QWEN_SETTINGS!);
+    expect(settings.model).toEqual({ name: 'a', baseUrl: 'http://x/v1' });
+    expect(settings.modelProviders.openai).toHaveLength(2);
+    expect(settings.modelProviders.openai[0]).toMatchObject({ id: 'a', baseUrl: 'http://x/v1', envKey: 'OPENAI_API_KEY', generationConfig: { contextWindowSize: 60_000 } });
+    expect(settings.modelProviders.openai[1].generationConfig).toBeUndefined();
+    expect(settings.security.auth.selectedType).toBe('openai');
+    const tui = buildAgentLaunch('qwen', 'run', ctx);
+    expect(tui).toMatchObject({ command: 'sh', args: [...QWEN_SETTINGS_WRAP.slice(1), 'qwen', '--auth-type', 'openai', '--model', 'a'] });
+  });
+  it('qwen anthropic_compat + known window → anthropic protocol entry, no anthropic env', () => {
+    const r = renderProvider('qwen', { provider: provider('anthropic_compat', { baseUrl: 'https://y/v1' }), apiKey: KEY, model: 'm1', contextWindow: 32_000 });
+    expect(r.wrap).toEqual(QWEN_SETTINGS_WRAP);
+    expect(r.env.ANTHROPIC_MODEL).toBeUndefined();
+    expect(r.env.ANTHROPIC_BASE_URL).toBeUndefined();
+    expect(r.env.ANTHROPIC_API_KEY).toBe(KEY);
+    const settings = JSON.parse(r.env.VIBE_QWEN_SETTINGS!);
+    expect(settings.modelProviders.anthropic[0]).toMatchObject({ id: 'm1', baseUrl: 'https://y', envKey: 'ANTHROPIC_API_KEY', advancedConfig: { contextWindowSize: 32_000 } });
+    expect(r.structuredArgs).toEqual(['--auth-type', 'anthropic', '--model', 'm1']);
+  });
+  it('qwen gemini stays on the env path even with a known window', () => {
+    const r = renderProvider('qwen', { provider: provider('gemini'), apiKey: KEY, model: 'gemini-2.5-pro', contextWindow: 1_000_000 });
+    expect(r.env.VIBE_QWEN_SETTINGS).toBeUndefined();
+    expect(r.wrap).toBeUndefined();
+    expect(r.env).toMatchObject({ GEMINI_API_KEY: KEY, GEMINI_MODEL: 'gemini-2.5-pro' });
   });
   it('copilot → BYOK env', () => {
     expect(render('copilot', 'openai').env).toEqual({
@@ -223,6 +268,21 @@ describe('gemini / qwen / copilot / cline / aider / goose', () => {
     expect(render('aider', 'openai_compat', { baseUrl: 'http://x/v1' }, 'openai/foo').model).toBe('openai/foo');
     const l = buildAgentLaunch('aider', 'run', { profile: profile('aider', { model: 'gemini-2.5-pro' }), provider: provider('gemini'), apiKey: KEY });
     expect(l).toMatchObject({ command: 'aider', args: ['--model', 'gemini/gemini-2.5-pro'], env: { GEMINI_API_KEY: KEY } });
+  });
+  it('aider + known window → keyless model metadata file via wrapper; without window → no wrap', () => {
+    const r = renderProvider('aider', { provider: provider('openai_compat', { id: 'prov-a', baseUrl: 'http://x/v1' }), apiKey: KEY, model: 'm1', contextWindow: 60_000 });
+    expect(r.wrap).toEqual(AIDER_METADATA_WRAP);
+    expect(r.env.AIDER_MODEL_METADATA_FILE).toBe('/tmp/agentforge-aider/prov-a-m1/model-info.json');
+    expect(JSON.parse(r.env.VIBE_AIDER_MODEL_METADATA!)).toEqual({
+      'openai/m1': { max_input_tokens: 60_000, max_tokens: 60_000, max_output_tokens: 60_000 },
+    });
+    expect(r.env.VIBE_AIDER_MODEL_METADATA).not.toContain(KEY);
+    const tui = buildAgentLaunch('aider', 'run', { profile: profile('aider'), provider: provider('openai_compat', { id: 'prov-a', baseUrl: 'http://x/v1' }), apiKey: KEY, contextWindow: 60_000 });
+    expect(tui.command).toBe('sh');
+    expect(tui.args).toEqual([...AIDER_METADATA_WRAP.slice(1), 'aider', '--model', 'openai/m1']);
+    const none = renderProvider('aider', { provider: provider('openai_compat', { baseUrl: 'http://x/v1' }), apiKey: KEY, model: 'm1' });
+    expect(none.wrap).toBeUndefined();
+    expect(none.env.AIDER_MODEL_METADATA_FILE).toBeUndefined();
   });
   it('goose → GOOSE_PROVIDER/GOOSE_MODEL, OpenAI host split', () => {
     const r = render('goose', 'openai_compat', { baseUrl: 'http://litellm:4000/v1' });

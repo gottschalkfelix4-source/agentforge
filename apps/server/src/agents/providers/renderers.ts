@@ -183,19 +183,49 @@ export const renderGemini: ProviderRenderer = ({ provider: p, apiKey }) => {
 
 // ---- Qwen Code --------------------------------------------------------------------------------
 
-export const renderQwen: ProviderRenderer = ({ provider: p, apiKey, model }) => {
+/** Qwen's `modelProviders` protocol per provider kind (gemini models are in Qwen's own catalog → env path). */
+const QWEN_PROTOCOL: Record<string, string> = {
+  openai: 'openai',
+  openai_compat: 'openai',
+  openrouter: 'openai',
+  ollama: 'openai',
+  anthropic: 'anthropic',
+  anthropic_compat: 'anthropic',
+};
+
+/**
+ * Writes Qwen's per-session system settings (keyless — only the env var names holding the key) from env before
+ * exec, so the user's ~/.qwen/settings.json stays untouched. Same pattern as CLINE_SETTINGS_WRAP.
+ */
+export const QWEN_SETTINGS_WRAP = [
+  'sh',
+  '-c',
+  'd=$(dirname "$QWEN_CODE_SYSTEM_SETTINGS_PATH") && mkdir -p "$d" && printf "%s" "$VIBE_QWEN_SETTINGS" > "$QWEN_CODE_SYSTEM_SETTINGS_PATH" && exec "$@"',
+  'sh',
+];
+
+/**
+ * Qwen guesses the context window of unknown models from the model name (e.g. /^qwen4/ → 1M) and only
+ * auto-compresses at 85% of that — a local server overflows long before. When the provider reports the window,
+ * it rides in a per-session system settings file (`modelProviders` entry with `generationConfig.contextWindowSize`);
+ * `--model` then pins the selection above any stored setting. The model/base-URL env vars would win over the
+ * settings entry, so they stay unset on this path. Without a known window the old env behaviour applies.
+ */
+export const renderQwen: ProviderRenderer = ({ provider: p, apiKey, model, contextWindow }) => {
   const r = empty();
   let authType: string;
+  let keyEnv: string;
+  let baseUrl = '';
   if (isOpenAiLike(p.kind)) {
     authType = 'openai';
+    keyEnv = 'OPENAI_API_KEY';
+    baseUrl = openaiBase(p);
     r.env.OPENAI_API_KEY = keyOr(apiKey, 'ollama');
-    r.env.OPENAI_BASE_URL = openaiBase(p);
-    if (model) r.env.OPENAI_MODEL = model;
   } else if (isAnthropicLike(p.kind)) {
     authType = 'anthropic';
+    keyEnv = 'ANTHROPIC_API_KEY';
+    baseUrl = anthropicRoot(p);
     r.env.ANTHROPIC_API_KEY = apiKey;
-    r.env.ANTHROPIC_BASE_URL = anthropicRoot(p);
-    if (model) r.env.ANTHROPIC_MODEL = model;
   } else if (p.kind === 'gemini') {
     authType = 'gemini';
     r.env.GEMINI_API_KEY = apiKey;
@@ -203,11 +233,41 @@ export const renderQwen: ProviderRenderer = ({ provider: p, apiKey, model }) => 
   } else {
     return r;
   }
+  const protocol = model && contextWindow ? QWEN_PROTOCOL[p.kind] : undefined;
+  if (protocol && model && contextWindow) {
+    const ids = [...new Set([...(p.models ?? []), ...(p.defaultModel ? [p.defaultModel] : []), model])];
+    r.env.VIBE_QWEN_SETTINGS = JSON.stringify({
+      model: { name: model, baseUrl },
+      modelProviders: {
+        [protocol]: ids.map((m) => ({
+          id: m,
+          name: m,
+          baseUrl,
+          envKey: keyEnv,
+          ...(m === model && contextWindow ? { generationConfig: { contextWindowSize: contextWindow }, advancedConfig: { contextWindowSize: contextWindow } } : {}),
+        })),
+      },
+      security: { auth: { selectedType: authType } },
+    });
+    // One directory per provider + model; /tmp is per workspace container and holds no secret.
+    const dir = `${p.id}-${model}`.replace(/[^A-Za-z0-9_.-]/g, '_');
+    r.env.QWEN_CODE_SYSTEM_SETTINGS_PATH = `/tmp/agentforge-qwen/${dir}/settings.json`;
+    r.wrap = [...QWEN_SETTINGS_WRAP];
+    r.structuredArgs = ['--auth-type', authType, '--model', model];
+  } else {
+    if (authType === 'openai') {
+      r.env.OPENAI_BASE_URL = baseUrl;
+      if (model) r.env.OPENAI_MODEL = model;
+    } else if (authType === 'anthropic') {
+      r.env.ANTHROPIC_BASE_URL = baseUrl;
+      if (model) r.env.ANTHROPIC_MODEL = model;
+    }
+    r.structuredArgs = ['--auth-type', authType];
+  }
   // The env default only applies without a stored choice; the flag wins over ~/.qwen/settings.json.
   r.env.QWEN_DEFAULT_AUTH_TYPE = authType;
   r.args = ['--auth-type', authType];
-  r.structuredArgs = ['--auth-type', authType];
-  // The env picks the model; Qwen's ACP model ids look like `$runtime|openai|<model>(openai)`.
+  // The settings entry (or the env) picks the model; Qwen's ACP model ids look like `<model>(openai)`.
   r.structuredModel = null;
   return r;
 };
@@ -351,7 +411,15 @@ export const renderCline: ProviderRenderer = ({ provider: p, apiKey, model, cont
 
 // ---- Aider (litellm) --------------------------------------------------------------------------
 
-export const renderAider: ProviderRenderer = ({ provider: p, apiKey, model }) => {
+/** Writes aider's model metadata file (context window of models litellm does not know) before exec. */
+export const AIDER_METADATA_WRAP = [
+  'sh',
+  '-c',
+  'd=$(dirname "$AIDER_MODEL_METADATA_FILE") && mkdir -p "$d" && printf "%s" "$VIBE_AIDER_MODEL_METADATA" > "$AIDER_MODEL_METADATA_FILE" && exec "$@"',
+  'sh',
+];
+
+export const renderAider: ProviderRenderer = ({ provider: p, apiKey, model, contextWindow }) => {
   const r = empty();
   switch (p.kind) {
     case 'anthropic':
@@ -383,6 +451,18 @@ export const renderAider: ProviderRenderer = ({ provider: p, apiKey, model }) =>
       r.env.GEMINI_API_KEY = apiKey;
       r.model = prefixed('gemini', model);
       break;
+  }
+  // Litellm only knows catalog windows; for unknown/local models aider guesses, so repo map and history
+  // pruning overflow the real window. The metadata file (keyed by the exact model string aider passes)
+  // tells it the provider-reported window — same convention as aider's own OpenRouter lookup.
+  if (model && contextWindow) {
+    const name = r.model ?? model;
+    r.env.VIBE_AIDER_MODEL_METADATA = JSON.stringify({
+      [name]: { max_input_tokens: contextWindow, max_tokens: contextWindow, max_output_tokens: contextWindow },
+    });
+    const dir = `${p.id}-${model}`.replace(/[^A-Za-z0-9_.-]/g, '_');
+    r.env.AIDER_MODEL_METADATA_FILE = `/tmp/agentforge-aider/${dir}/model-info.json`;
+    r.wrap = [...AIDER_METADATA_WRAP];
   }
   return r;
 };
