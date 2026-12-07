@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual runs (e.g. when a push event got lost): gh workflow run ci.yml --ref main
+  workflow_dispatch:
 
 permissions:
   contents: read
