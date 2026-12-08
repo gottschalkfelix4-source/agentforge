@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { readFile as fsReadFile } from 'node:fs/promises';
 import path from 'node:path';
 import fastifyCookie from '@fastify/cookie';
 import fastifyRateLimit from '@fastify/rate-limit';
@@ -104,11 +103,6 @@ async function main() {
   const webDist = config.webDist ?? path.resolve(import.meta.dirname, '../../web/dist');
   if (existsSync(path.join(webDist, 'index.html'))) {
     await app.register(fastifyStatic, { root: webDist, wildcard: false });
-    // Chrome verlangt application/manifest+json für das Web App Manifest.
-    app.get('/manifest.webmanifest', async (_req, reply) => {
-      const buf = await fsReadFile(path.join(webDist, 'manifest.webmanifest'));
-      return reply.type('application/manifest+json').send(buf);
-    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/ws')) {
         return reply.sendFile('index.html');
